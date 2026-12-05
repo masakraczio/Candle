@@ -62,6 +62,20 @@ XyProbeDialog::XyProbeDialog(frmMain *main) : QDialog(main), m_main(main)
     m_travel = addNumber(tr("Maximum probe travel"), "xyProbeTravel", tr(" mm"), 2, 0.1, 10, 3);
     m_feed = addNumber(tr("Probe feed"), "xyProbeFeed", tr(" mm/min"), 0, 5, 50, 20);
 
+    auto addPcbOffset = [this, &addNumber](const QString &label, const char *name, const QString &key) {
+        auto *input = addNumber(label, name, tr(" mm"), 3, -9999, 9999, m_main->m_storage.value(key, 0).toDouble());
+        input->setKeyboardTracking(false);
+        connect(input, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, key](double value) {
+            m_main->m_storage.setValue(key, value);
+        });
+        return input;
+    };
+    m_pcbOffsetX = addPcbOffset(tr("PCB origin offset X"), "xyProbeOffsetX", "XYProbe/pcbOriginX");
+    m_pcbOffsetY = addPcbOffset(tr("PCB origin offset Y"), "xyProbeOffsetY", "XYProbe/pcbOriginY");
+    auto *offsetHint = new QLabel(tr("Measure from the probed face to PCB zero. Use + or − according to the axis direction. The offsets are saved in this profile."));
+    offsetHint->setWordWrap(true);
+    layout->addRow(offsetHint);
+
     m_pinLabel = new QLabel(tr("Waiting for a controller status report…"));
     m_pinLabel->setObjectName("xyProbePin");
     layout->addRow(tr("Probe input"), m_pinLabel);
@@ -199,6 +213,8 @@ void XyProbeDialog::probe()
     m_diameter->setEnabled(false);
     m_travel->setEnabled(false);
     m_feed->setEnabled(false);
+    m_pcbOffsetX->setEnabled(false);
+    m_pcbOffsetY->setEnabled(false);
     m_close->setText(tr("Stop cycle"));
     m_result->setText(tr("Checking controller settings…"));
 
@@ -209,6 +225,7 @@ void XyProbeDialog::probe()
     const double feed = m_feed->value();
     const double travel = m_travel->value();
     const double radius = m_diameter->value() / 2;
+    const double pcbOffset = (axis == 0 ? m_pcbOffsetX : m_pcbOffsetY)->value();
 
     const auto settings = exchange("$$");
     const auto units = ReportInches.match(settings);
@@ -267,10 +284,11 @@ void XyProbeDialog::probe()
     }
 
     const double offset = ((hit.captured(axis + 1).toDouble() - g92.captured(axis + 1).toDouble())
-                           * reportScale + sign * radius) / commandScale;
+                           * reportScale + sign * radius + pcbOffset) / commandScale;
     const auto setZero = QString("G10 L2 P0 %1%2").arg(letter).arg(offset, 0, 'f', 5);
     const auto written = exchange(setZero);
-    finish(acknowledged(written) ? tr("%1 zero set in %2. Retracted 1 mm from the bracket.").arg(letter).arg(modes.captured(2))
+    finish(acknowledged(written) ? tr("%1 zero set in %2 with PCB offset %3 mm. Retracted 1 mm from the bracket.")
+                                    .arg(letter).arg(modes.captured(2), QLocale().toString(pcbOffset, 'f', 3))
                                 : tr("The work offset write could not be confirmed. Check the console."));
 }
 
@@ -283,6 +301,8 @@ void XyProbeDialog::finish(const QString &message)
     m_diameter->setEnabled(true);
     m_travel->setEnabled(true);
     m_feed->setEnabled(true);
+    m_pcbOffsetX->setEnabled(true);
+    m_pcbOffsetY->setEnabled(true);
     m_close->setText(tr("Close"));
     if (!m_stopped) m_result->setText(message);
     updateStartButton();

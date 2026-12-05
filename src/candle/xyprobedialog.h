@@ -35,6 +35,8 @@ private:
     QDoubleSpinBox *m_diameter;
     QDoubleSpinBox *m_travel;
     QDoubleSpinBox *m_feed;
+    QDoubleSpinBox *m_pcbOffsetX;
+    QDoubleSpinBox *m_pcbOffsetY;
     QLabel *m_pinLabel;
     QLabel *m_result;
     QPushButton *m_start;
