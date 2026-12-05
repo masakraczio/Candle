@@ -59,7 +59,7 @@ XyProbeDialog::XyProbeDialog(frmMain *main) : QDialog(main), m_main(main)
         layout->addRow(label, input);
         return input;
     };
-    m_diameter = addNumber(tr("Contact diameter"), "xyProbeDiameter", tr(" mm"), 3, 0, 30, 0);
+    m_diameter = addNumber(tr("Contact diameter"), "xyProbeDiameter", tr(" mm"), 3, 0, 30, 3.175);
     m_travel = addNumber(tr("Max. single-axis travel"), "xyProbeTravel", tr(" mm"), 2, 0.1, 10, 3);
     m_feed = addNumber(tr("Probe feed"), "xyProbeFeed", tr(" mm/min"), 0, 5, 50, 20);
 
