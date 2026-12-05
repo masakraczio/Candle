@@ -1881,6 +1881,38 @@ void frmMain::on_cmdStop_clicked()
     m_currentConnection->send("\x85");
 }
 
+bool frmMain::canGoToXyZero() const
+{
+    return m_currentConnection && m_currentConnection->isConnected() && m_resetCompleted
+        && !m_reseting && !m_homing && !m_xyProbing && !m_sdRun
+        && m_deviceState == DeviceIdle && m_senderState == SenderStopped
+        && !ui->cmdSpindle->isChecked() && m_jogVector.isNull();
+}
+
+void frmMain::on_cmdGotoXyZero_clicked()
+{
+    if (!canGoToXyZero()) return;
+
+    QMessageBox confirmation(QMessageBox::Question, tr("Go to XY zero"),
+        tr("Move to X0 Y0 in the active work coordinate system at 100 mm/min?\n\n"
+           "Z stays at its current height. Turn off the spindle and lift Z clear of the workpiece and clamps before moving."),
+        QMessageBox::Cancel, this);
+    confirmation.setObjectName("gotoXyZeroConfirmation");
+    auto *move = confirmation.addButton(tr("Move XY"), QMessageBox::AcceptRole);
+    move->setProperty("requiresMotionPermission", true);
+    confirmation.setDefaultButton(QMessageBox::Cancel);
+    confirmation.exec();
+    if (confirmation.clickedButton() != move) return;
+
+    if (!canGoToXyZero() || !m_queue.isEmpty() || !m_commands.isEmpty()) {
+        ui->txtConsole->appendPlainText(tr("XY move cancelled. Wait for the controller and command queue to become idle."));
+        return;
+    }
+
+    ui->cmdGotoXyZero->setEnabled(false);
+    sendCommand("$J=G90 G21 X0 Y0 F100");
+}
+
 void frmMain::on_tblProgram_customContextMenuRequested(const QPoint &pos)
 {
     if (m_senderState != SenderStopped) return;
@@ -2311,6 +2343,7 @@ void frmMain::onConnectionDataReceived(QString data)
 
         // Store device state
         setDeviceState(state);
+        ui->cmdGotoXyZero->setEnabled(canGoToXyZero());
 
         // Update continuous jog
         jogContinuous();
@@ -5607,6 +5640,7 @@ void frmMain::updateControlsState() {
     ui->widgetSpindle->setEnabled(portOpened);
     ui->widgetJog->setEnabled(portOpened && ((m_senderState == SenderStopped)
         || (m_senderState == SenderChangingTool)) && !m_sdRun);
+    ui->cmdGotoXyZero->setEnabled(canGoToXyZero());
     ui->cboCommand->setEnabled(portOpened && (!ui->chkKeyboardControl->isChecked()));
     ui->cmdCommandSend->setEnabled(portOpened);
 

@@ -2613,6 +2613,19 @@ QLabel[overrided=&quot;false&quot;] {
                 </widget>
                </item>
                <item>
+                <widget class="QPushButton" name="cmdGotoXyZero">
+                 <property name="enabled">
+                  <bool>false</bool>
+                 </property>
+                 <property name="toolTip">
+                  <string>Move to work X0 Y0 at 100 mm/min. Lift Z clear of the workpiece and clamps first.</string>
+                 </property>
+                 <property name="text">
+                  <string>Go to XY zero</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <widget class="QCheckBox" name="chkKeyboardControl">
                  <property name="text">
                   <string>Keyboard control</string>
@@ -3688,6 +3701,7 @@ QLabel[overrided=&quot;false&quot;] {
   <tabstop>sliJogStep</tabstop>
   <tabstop>cboJogFeed</tabstop>
   <tabstop>sliJogFeed</tabstop>
+  <tabstop>cmdGotoXyZero</tabstop>
   <tabstop>chkKeyboardControl</tabstop>
   <tabstop>txtConsole</tabstop>
   <tabstop>cboCommand</tabstop>

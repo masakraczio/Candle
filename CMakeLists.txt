@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(Candle VERSION 11.11.3)
+project(Candle VERSION 11.11.4)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)

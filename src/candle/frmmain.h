@@ -243,6 +243,7 @@ private slots:
     void on_cmdAPlusY_pressed();
     void on_cmdAPlusY_released();
     void on_cmdStop_clicked();
+    void on_cmdGotoXyZero_clicked();
     void on_tblProgram_customContextMenuRequested(const QPoint &pos);
     void on_mnuViewWindows_aboutToShow();
     void on_mnuViewPanels_aboutToShow();
@@ -566,6 +567,7 @@ private:
     void updateProgramEstimatedTime(const QVector<LineSegment> &lines);
     void ensureProgramEstimatedTimeUpdateNotRunning();
     QVector<LineSegment> subdivideSegment(LineSegment &segment);
+    bool canGoToXyZero() const;
     void jogStep();
     void jogContinuous();
     double toMetric(double value);

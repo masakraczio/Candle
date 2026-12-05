@@ -970,6 +970,11 @@ void AutomationTools::call(const QString &tool, const QJsonObject &args, ResultC
             return;
         }
 
+        if (!m_allowMotion && btn->property("requiresMotionPermission").toBool()) {
+            done(textContent("This dialog button requires --mcp-allow-motion."), true);
+            return;
+        }
+
         QString clickedText = btn->text();
         clickedText.remove('&');
         btn->click();
