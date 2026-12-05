@@ -23,8 +23,9 @@ signals:
 
 private:
     void updateStatus(const QString &status);
-    void updateStartButton();
-    void probe();
+    void updateStartButtons();
+    void probe(bool macro);
+    bool probeAxis(QChar axis, int sign, double travel, double retract, double feed, double &hitPosition);
     QString exchange(const QString &command, int timeout = 4000);
     bool waitForReleasedProbe();
     void finish(const QString &message);
@@ -35,11 +36,14 @@ private:
     QDoubleSpinBox *m_diameter;
     QDoubleSpinBox *m_travel;
     QDoubleSpinBox *m_feed;
+    QDoubleSpinBox *m_macroXTravel;
+    QDoubleSpinBox *m_macroYRetraction;
     QDoubleSpinBox *m_pcbOffsetX;
     QDoubleSpinBox *m_pcbOffsetY;
     QLabel *m_pinLabel;
     QLabel *m_result;
     QPushButton *m_start;
+    QPushButton *m_macroStart;
     QPushButton *m_close;
     QElapsedTimer m_lastStatus;
     int m_pinTest = 0;
