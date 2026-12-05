@@ -26,6 +26,8 @@ private:
     void updateStartButtons();
     void probe(bool macro);
     bool probeAxis(QChar axis, int sign, double travel, double retract, double feed, double &hitPosition);
+    bool moveWithOpenProbe(QChar axis, double distance);
+    QString probeMove(QChar axis, double distance, double feed);
     QString exchange(const QString &command, int timeout = 4000);
     bool waitForReleasedProbe();
     void finish(const QString &message);
@@ -36,6 +38,9 @@ private:
     QDoubleSpinBox *m_diameter;
     QDoubleSpinBox *m_travel;
     QDoubleSpinBox *m_feed;
+    QDoubleSpinBox *m_macroYTravel;
+    QDoubleSpinBox *m_macroXClearance;
+    QDoubleSpinBox *m_macroYDescent;
     QDoubleSpinBox *m_macroXTravel;
     QDoubleSpinBox *m_macroYRetraction;
     QDoubleSpinBox *m_pcbOffsetX;

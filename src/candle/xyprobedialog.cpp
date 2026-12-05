@@ -16,6 +16,7 @@ const QString Number = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)";
 const QString Coordinates = QString("(%1),(%1),(%1)(?:,%1)*").arg(Number);
 const QRegularExpression G92("\\[G92:" + Coordinates + "\\]");
 const QRegularExpression ProbeHit("\\[PRB:" + Coordinates + ":1\\]");
+const QRegularExpression ProbeClear("\\[PRB:" + Coordinates + ":0\\]");
 const QRegularExpression ReportInches("(?:^|; )\\$13\\s*=\\s*([01])(?:[; (]|$)");
 const QRegularExpression ParserState(QString(
     "\\[GC:(G[01]) (G5[4-9]) .*\\b(G2[01]) (G9[01]) G94 .*\\bM5\\b.*\\bF(%1)\\b[^\\]]*\\]").arg(Number));
@@ -59,7 +60,7 @@ XyProbeDialog::XyProbeDialog(frmMain *main) : QDialog(main), m_main(main)
         return input;
     };
     m_diameter = addNumber(tr("Contact diameter"), "xyProbeDiameter", tr(" mm"), 3, 0, 30, 0);
-    m_travel = addNumber(tr("Max. probe travel (Y in macro)"), "xyProbeTravel", tr(" mm"), 2, 0.1, 10, 3);
+    m_travel = addNumber(tr("Max. single-axis travel"), "xyProbeTravel", tr(" mm"), 2, 0.1, 10, 3);
     m_feed = addNumber(tr("Probe feed"), "xyProbeFeed", tr(" mm/min"), 0, 5, 50, 20);
 
     auto addSavedDistance = [this, &addNumber](const QString &label, const char *name, const QString &key,
@@ -72,10 +73,16 @@ XyProbeDialog::XyProbeDialog(frmMain *main) : QDialog(main), m_main(main)
         });
         return input;
     };
+    m_macroYTravel = addSavedDistance(tr("Macro: initial Y− search"), "xyProbeMacroYTravel",
+                                      "XYProbe/macroYTravel", 2, 0.1, 60, 3);
     m_macroYRetraction = addSavedDistance(tr("Macro Y+ retraction"), "xyProbeMacroYRetraction",
                                           "XYProbe/macroYRetraction", 2, 0.1, 10, 3);
-    m_macroXTravel = addSavedDistance(tr("Macro max. X travel"), "xyProbeMacroXTravel",
-                                      "XYProbe/macroXTravel", 2, 0.1, 10, 3);
+    m_macroXClearance = addSavedDistance(tr("Macro: X+ clearance travel"), "xyProbeMacroXClearance",
+                                         "XYProbe/macroXClearance", 2, 0, 60, 0);
+    m_macroYDescent = addSavedDistance(tr("Macro: Y− travel after X+"), "xyProbeMacroYDescent",
+                                       "XYProbe/macroYDescent", 2, 0, 60, 0);
+    m_macroXTravel = addSavedDistance(tr("Macro: final X− search"), "xyProbeMacroXTravel",
+                                      "XYProbe/macroXSearch", 2, 0, 60, 0);
     m_pcbOffsetX = addSavedDistance(tr("PCB origin offset X"), "xyProbeOffsetX", "XYProbe/pcbOriginX", 3, -9999, 9999, 0);
     m_pcbOffsetY = addSavedDistance(tr("PCB origin offset Y"), "xyProbeOffsetY", "XYProbe/pcbOriginY", 3, -9999, 9999, 0);
     auto *offsetHint = new QLabel(tr("Measure from the probed face to PCB zero. Use + or − according to the axis direction. The offsets are saved in this profile."));
@@ -83,8 +90,9 @@ XyProbeDialog::XyProbeDialog(frmMain *main) : QDialog(main), m_main(main)
     layout->addRow(offsetHint);
 
     auto *macroHint = new QLabel(tr(
-        "Macro path: Y− probe, Y+ retract, X+ probe, X− retract (1 mm). Start on the +Y side, "
-        "with the X face to the right after the Y retract and both paths clear at the current Z height."));
+        "Align the tool with the short end of the spacer from +Y at side-contact height. "
+        "The macro probes Y−, retracts Y+, moves X+ around the spacer and Y− along it, "
+        "then probes X− into its right face. Enter the travel distances for your setup. Z stays fixed."));
     macroHint->setWordWrap(true);
     layout->addRow(macroHint);
 
@@ -119,7 +127,9 @@ XyProbeDialog::XyProbeDialog(frmMain *main) : QDialog(main), m_main(main)
         updateStartButtons();
     });
     connect(m_direction, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &XyProbeDialog::updateStartButtons);
-    connect(m_diameter, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &XyProbeDialog::updateStartButtons);
+    for (auto *input : {m_diameter, m_macroXClearance, m_macroYDescent, m_macroXTravel}) {
+        connect(input, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &XyProbeDialog::updateStartButtons);
+    }
     auto *freshnessTimer = new QTimer(this);
     connect(freshnessTimer, &QTimer::timeout, this, &XyProbeDialog::updateStartButtons);
     freshnessTimer->start(250);
@@ -168,7 +178,8 @@ void XyProbeDialog::updateStartButtons()
     const bool ready = !m_running && fresh && m_idle && !m_spindleOn && !m_contact
         && m_pinTest == 3 && m_diameter->value() > 0;
     m_start->setEnabled(ready && m_direction->currentIndex() > 0);
-    m_macroStart->setEnabled(ready);
+    m_macroStart->setEnabled(ready && m_macroXClearance->value() > 0
+        && m_macroYDescent->value() > 0 && m_macroXTravel->value() > 0);
 }
 
 QString XyProbeDialog::exchange(const QString &command, int timeout)
@@ -234,6 +245,9 @@ void XyProbeDialog::probe(bool macro)
     m_diameter->setEnabled(false);
     m_travel->setEnabled(false);
     m_feed->setEnabled(false);
+    m_macroYTravel->setEnabled(false);
+    m_macroXClearance->setEnabled(false);
+    m_macroYDescent->setEnabled(false);
     m_macroXTravel->setEnabled(false);
     m_macroYRetraction->setEnabled(false);
     m_pcbOffsetX->setEnabled(false);
@@ -251,9 +265,11 @@ void XyProbeDialog::probe(bool macro)
     const double feed = m_feed->value();
     const double travel = m_travel->value();
     const double radius = m_diameter->value() / 2;
+    const double xClearance = m_macroXClearance->value();
+    const double yDescent = m_macroYDescent->value();
     const double pcbOffsets[] = {m_pcbOffsetX->value(), m_pcbOffsetY->value()};
     const QList<ProbeStep> steps = macro
-        ? QList<ProbeStep>{{1, -1, travel, m_macroYRetraction->value()}, {0, 1, m_macroXTravel->value(), 1}}
+        ? QList<ProbeStep>{{1, -1, m_macroYTravel->value(), m_macroYRetraction->value()}, {0, -1, m_macroXTravel->value(), 1}}
         : QList<ProbeStep>{{direction / 2, direction % 2 == 0 ? -1 : 1, travel, 1}};
 
     const auto settings = exchange("$$");
@@ -281,7 +297,9 @@ void XyProbeDialog::probe(bool macro)
     for (const auto &step : steps) {
         const QChar letter = step.axis == 0 ? 'X' : 'Y';
         double hitPosition = 0;
-        if (!probeAxis(letter, step.sign, step.travel, step.retract, feed, hitPosition)) {
+        const bool reachedFace = !macro || step.axis != 0
+            || (moveWithOpenProbe('X', xClearance) && moveWithOpenProbe('Y', -yDescent));
+        if (!reachedFace || !probeAxis(letter, step.sign, step.travel, step.retract, feed, hitPosition)) {
             const QString failure = m_result->text();
             if (!m_stopped && !acknowledged(exchange(restore))) {
                 finish(failure + tr(" Parser modes could not be restored. Check the console."));
@@ -319,17 +337,41 @@ void XyProbeDialog::probe(bool macro)
     }
 }
 
-bool XyProbeDialog::probeAxis(QChar axis, int sign, double travel, double retract, double feed, double &hitPosition)
+QString XyProbeDialog::probeMove(QChar axis, double distance, double feed)
 {
-    const auto move = [axis, feed](const QString &mode, double distance) {
-        return QString("G21 G91 G94 %1 %2%3 F%4").arg(mode).arg(axis).arg(distance, 0, 'f', 3).arg(feed);
-    };
-    m_result->setText(tr("Probing %1…").arg(axis));
+    const auto command = QString("G21 G91 G94 G38.3 %1%2 F%3").arg(axis).arg(distance, 0, 'f', 3).arg(feed);
     m_canBeMoving = true;
-    const auto response = exchange(move("G38.3", travel * sign), qRound(60000 * travel / feed) + 6000);
+    const auto response = exchange(command, qRound(60000 * qAbs(distance) / feed) + 6000);
+    m_canBeMoving = false; // GRBL acknowledges this command after the probe cycle completes.
+    return response;
+}
+
+bool XyProbeDialog::moveWithOpenProbe(QChar axis, double distance)
+{
+    const auto direction = QString("%1%2").arg(axis).arg(distance > 0 ? '+' : '-');
+    m_result->setText(tr("Moving around the spacer in %1…").arg(direction));
+    const auto response = probeMove(axis, distance, 50);
     if (m_stopped) return false;
 
-    m_canBeMoving = false; // GRBL acknowledges this command after the probe cycle completes.
+    if (!acknowledged(response) || !ProbeClear.match(response).hasMatch()) {
+        m_result->setText(tr("Clearance move in %1 did not complete with the probe open. Work zero was not changed.")
+            .arg(direction));
+        return false;
+    }
+    if (!waitForReleasedProbe()) {
+        if (!m_stopped) m_result->setText(tr("Probe input did not remain open after %1. Work zero was not changed.")
+            .arg(direction));
+        return false;
+    }
+    return true;
+}
+
+bool XyProbeDialog::probeAxis(QChar axis, int sign, double travel, double retract, double feed, double &hitPosition)
+{
+    m_result->setText(tr("Probing %1…").arg(axis));
+    const auto response = probeMove(axis, travel * sign, feed);
+    if (m_stopped) return false;
+
     const auto hit = ProbeHit.match(response);
     if (!acknowledged(response) || !hit.hasMatch()) {
         m_result->setText(tr("No valid contact was reported on %1. Work zero was not changed.").arg(axis));
@@ -338,7 +380,8 @@ bool XyProbeDialog::probeAxis(QChar axis, int sign, double travel, double retrac
 
     m_result->setText(tr("Retracting along %1…").arg(axis));
     m_canBeMoving = true;
-    if (!acknowledged(exchange(move("G1", -sign * retract)))
+    const auto retraction = QString("G21 G91 G94 G1 %1%2 F%3").arg(axis).arg(-sign * retract, 0, 'f', 3).arg(feed);
+    if (!acknowledged(exchange(retraction))
         || !acknowledged(exchange("G4 P0", qRound(60000 * retract / feed) + 6000))) {
         if (!m_stopped) stop(tr("Retraction could not be confirmed. Check the console and machine position."));
         return false;
@@ -361,6 +404,9 @@ void XyProbeDialog::finish(const QString &message)
     m_diameter->setEnabled(true);
     m_travel->setEnabled(true);
     m_feed->setEnabled(true);
+    m_macroYTravel->setEnabled(true);
+    m_macroXClearance->setEnabled(true);
+    m_macroYDescent->setEnabled(true);
     m_macroXTravel->setEnabled(true);
     m_macroYRetraction->setEnabled(true);
     m_pcbOffsetX->setEnabled(true);
