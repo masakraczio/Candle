@@ -14,6 +14,8 @@
     <string>${PROJECT_VERSION}</string>
     <key>CFBundleIconFile</key>
     <string>candle.icns</string>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <true/>
     <key>NSCameraUsageDescription</key>
     <string>This app needs to access your camera to capture video when using "Camera" plugin.</string>
 </dict>

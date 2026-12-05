@@ -115,6 +115,7 @@ class frmMain : public QMainWindow
 {
     Q_OBJECT
 
+    friend class XyProbeDialog;
     friend class ScriptApp;
     friend class ScriptProgram;
     friend class ScriptDevice;
@@ -447,6 +448,7 @@ private:
 
     // Jog
     QVector4D m_jogVector;
+    bool m_xyProbing = false;
 
     // Script
     QScriptEngine m_scriptEngine;

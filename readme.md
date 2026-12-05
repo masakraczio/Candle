@@ -29,6 +29,13 @@ Nightly build versions:
 
 * [Nightly](https://github.com/Denvi/Candle/releases/tag/nightly)
 
+Fixture probing for XY work zero
+----------
+
+Use **Service → Set XY work zero…** with an electrically conductive angle bracket and the GRBL probe input. Attach the probe clips to the tool and the bracket. Jog to the correct Z height close to the inside face, turn off the spindle, and open the dialog. With the axes stationary, briefly close and reopen the probe circuit and verify that the dialog shows **test passed**. Remove the test connection before starting.
+
+Select the direction toward the face, enter the measured diameter of the tool at contact height, and choose a travel limit that stays within the clear path. Candle probes that axis, retracts 1 mm, and sets its zero at the bracket's contact surface in the active work coordinate system. Close the dialog and jog into position for the other axis. The cycle uses GRBL's `Pn:P` and `[PRB:…:1]` reports. Start in `G0` or `G1` with `G94` feed mode and the spindle off (`M5`). GRBL's `$H` still references machine coordinates through the limit switches.
+
 AI agents automation (MCP)
 ----------
 Candle embeds a minimal MCP (Model Context Protocol) server over HTTP (127.0.0.1 only),

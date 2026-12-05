@@ -1143,7 +1143,12 @@ void AutomationTools::call(const QString &tool, const QJsonObject &args, ResultC
                     .arg(text, offers.join("; "))), true);
                 return;
             }
-            hit->click();
+            if (!m_allowMotion && hit->property("requiresMotionPermission").toBool()) {
+                done(textContent("This dialog button requires --mcp-allow-motion."), true);
+                return;
+            }
+            // Dialog actions may run their own event loop.
+            QTimer::singleShot(0, hit, [hit] { hit->click(); });
             done(textContent(QString("Clicked dialog button '%1' (%2).")
                 .arg(text, QString::fromLatin1(hit->window()->metaObject()->className()))), false);
             return;

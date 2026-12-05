@@ -32,6 +32,7 @@
 #include <QStyleFactory>
 #include "frmmain.h"
 #include "theme.h"
+#include "xyprobedialog.h"
 #include "ui_frmmain.h"
 #include "ui_frmsettings.h"
 #include "frmchecklist.h"
@@ -62,6 +63,17 @@ frmMain::frmMain(QWidget *parent) : QMainWindow(parent), ui(new Ui::frmMain)
     m_settings = new frmSettings(this);
     m_about = new frmAbout(this);
     ui->setupUi(this);
+    auto *probeAction = ui->mnuService->addAction(tr("Set XY work zero…"));
+    probeAction->setObjectName("actProbeXY");
+    connect(probeAction, &QAction::triggered, this, [this, probeAction] {
+        probeAction->setEnabled(false);
+        {
+            XyProbeDialog dialog(this);
+            dialog.exec();
+        }
+        probeAction->setEnabled(true);
+        m_updateParserStatus = true;
+    });
 
     initUi();
     initDrawers();
@@ -2753,7 +2765,7 @@ void frmMain::onTimerConnection()
     {
         m_currentConnection->connect();
     }
-    else if (!m_homing/* && !m_reseting*/ && !ui->cmdHold->isChecked() && m_queue.length() == 0)
+    else if (!m_xyProbing && !m_homing/* && !m_reseting*/ && !ui->cmdHold->isChecked() && m_queue.length() == 0)
     {
         if (m_updateSpindleSpeed) {
             m_updateSpindleSpeed = false;
@@ -4028,7 +4040,11 @@ void frmMain::loadProfiles(QSettings &set)
 
 void frmMain::applyTheme()
 {
-    switch (m_settings->theme()) {
+    auto theme = m_settings->theme();
+#ifdef Q_OS_MACOS
+    if (theme == ThemeSystem) theme = ThemeLight;
+#endif
+    switch (theme) {
     case ThemeDark: {
         qApp->setStyle(QStyleFactory::create("Fusion"));
 
@@ -4574,6 +4590,9 @@ frmMain::SendCommandResult frmMain::sendCommand(QString command, int tableIndex,
     if (!m_currentConnection || !m_currentConnection->isConnected() || !m_resetCompleted)
         return SendDone;
 
+    // The probing cycle sends one command at a time and owns the controller until it finishes.
+    if (m_xyProbing && tableIndex != XyProbeDialog::CommandIndex) return SendEmpty;
+
     // Check command
     if (command.isEmpty()) return SendEmpty;
 
@@ -4629,7 +4648,7 @@ frmMain::SendCommandResult frmMain::sendCommand(QString command, int tableIndex,
 
     // Queue offsets request on G92, G10 commands
     static QRegExp G92("(G92|G10)(?!\\d)");
-    if (uncomment.contains(G92)) sendCommand("$#", -3, showInConsole, true);
+    if (!m_xyProbing && uncomment.contains(G92)) sendCommand("$#", -3, showInConsole, true);
 
     m_currentConnection->send(command);
 
